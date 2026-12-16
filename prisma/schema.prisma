@@ -1,0 +1,269 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoleScope {
+  PLATFORM
+  INSTITUTE
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum StudentInvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+model User {
+  id            String     @id @default(uuid()) @db.Uuid
+  email         String     @unique
+  emailVerified Boolean    @default(false)
+  image         String?
+  phone         String?    @unique
+  passwordHash  String?
+  firstName     String
+  lastName      String?
+  status        UserStatus @default(PENDING)
+
+  sessions Session[]
+  accounts Account[]
+
+  platformRoles      UserRole[]
+  memberships        InstituteMembership[]
+  auditLogs          AuditLog[]            @relation("AuditActor")
+  studentInvitations StudentInvitation[]   @relation("StudentInvitations")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Role {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String
+  code        String
+  scope       RoleScope
+  description String?
+
+  permissions RolePermission[]
+  users       UserRole[]
+  memberships InstituteMembership[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([code, scope])
+  @@index([scope])
+}
+
+model Permission {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique
+  description String?
+
+  roles RolePermission[]
+
+  createdAt DateTime @default(now())
+}
+
+model RolePermission {
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  assignedAt DateTime @default(now())
+
+  @@id([userId, roleId])
+  @@index([roleId])
+}
+
+model Institute {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String  @unique
+  email       String?
+  phone       String?
+  description String?
+
+  memberships        InstituteMembership[]
+  branches           Branch[]
+  auditLogs          AuditLog[]
+  studentInvitations StudentInvitation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+}
+
+model InstituteMembership {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @db.Uuid
+  instituteId String           @db.Uuid
+  roleId      String           @db.Uuid
+  status      MembershipStatus @default(INVITED)
+  branchId    String?          @db.Uuid
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  institute Institute @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  role      Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  branch    Branch?   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  joinedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([userId, instituteId])
+  @@index([instituteId, status])
+  @@index([roleId])
+}
+
+model Branch {
+  id          String  @id @default(uuid()) @db.Uuid
+  instituteId String  @db.Uuid
+  name        String
+  slug        String
+  address     String?
+  city        String?
+  state       String?
+  isActive    Boolean @default(true)
+
+  institute Institute @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+
+  memberships        InstituteMembership[]
+  studentInvitations StudentInvitation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([instituteId, slug])
+  @@index([instituteId, isActive])
+}
+
+model AuditLog {
+  id          String  @id @default(uuid()) @db.Uuid
+  actorId     String? @db.Uuid
+  instituteId String? @db.Uuid
+
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  institute Institute? @relation(fields: [instituteId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([instituteId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String   @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model StudentInvitation {
+  id          String  @id @default(uuid()) @db.Uuid
+  instituteId String  @db.Uuid
+  branchId    String? @db.Uuid
+  invitedById String  @db.Uuid
+
+  email     String
+  firstName String
+  lastName  String?
+
+  tokenHash String                  @unique
+  expiresAt DateTime
+  status    StudentInvitationStatus @default(PENDING)
+
+  institute Institute @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  branch    Branch?   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  invitedBy User      @relation("StudentInvitations", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([instituteId, status])
+  @@index([email])
+}
