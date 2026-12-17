@@ -32,6 +32,24 @@ enum StudentInvitationStatus {
   REVOKED
 }
 
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CourseEnrollmentStatus {
+  ENROLLED
+  COMPLETED
+  DROPPED
+}
+
+enum LessonProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
 model User {
   id            String     @id @default(uuid()) @db.Uuid
   email         String     @unique
@@ -122,6 +140,7 @@ model Institute {
   branches           Branch[]
   auditLogs          AuditLog[]
   studentInvitations StudentInvitation[]
+  courses Course[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -141,6 +160,8 @@ model InstituteMembership {
   institute Institute @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   role      Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
   branch    Branch?   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  courseEnrollments CourseEnrollment[]
+  lessonProgress StudentLessonProgress[]
 
   joinedAt  DateTime?
   createdAt DateTime  @default(now())
@@ -165,6 +186,7 @@ model Branch {
 
   memberships        InstituteMembership[]
   studentInvitations StudentInvitation[]
+  courses Course[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -266,4 +288,101 @@ model StudentInvitation {
 
   @@index([instituteId, status])
   @@index([email])
+}
+
+model Course {
+  id          String       @id @default(uuid()) @db.Uuid
+  instituteId String       @db.Uuid
+  branchId    String?      @db.Uuid
+
+  title       String
+  code        String
+  description String?
+  status      CourseStatus @default(DRAFT)
+
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  institute Institute @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  enrollments CourseEnrollment[]
+  modules CourseModule[]
+
+  @@unique([instituteId, code])
+  @@index([instituteId, status])
+  @@index([branchId])
+}
+
+model CourseEnrollment {
+  id           String                 @id @default(uuid()) @db.Uuid
+  courseId     String                 @db.Uuid
+  membershipId String                 @db.Uuid
+
+  status       CourseEnrollmentStatus @default(ENROLLED)
+  enrolledAt   DateTime               @default(now())
+  completedAt  DateTime?
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
+  membership InstituteMembership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([courseId, membershipId])
+  @@index([membershipId, status])
+  @@index([courseId, status])
+}
+
+model CourseModule {
+  id          String   @id @default(uuid()) @db.Uuid
+  courseId    String   @db.Uuid
+  title       String
+  description String?
+  order       Int      @default(1)
+
+  course  Course         @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  lessons CourseLesson[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([courseId, order])
+  @@index([courseId])
+}
+
+model CourseLesson {
+  id          String   @id @default(uuid()) @db.Uuid
+  moduleId    String   @db.Uuid
+  title       String
+  content     String?
+  order       Int      @default(1)
+
+  module CourseModule @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  studentProgress StudentLessonProgress[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([moduleId, order])
+  @@index([moduleId])
+}
+
+model StudentLessonProgress {
+  id           String               @id @default(uuid()) @db.Uuid
+  membershipId String               @db.Uuid
+  lessonId     String               @db.Uuid
+  status       LessonProgressStatus @default(NOT_STARTED)
+  startedAt    DateTime?
+  completedAt  DateTime?
+
+  membership InstituteMembership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  lesson     CourseLesson        @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([membershipId, lessonId])
+  @@index([membershipId, status])
+  @@index([lessonId])
 }
